@@ -5,14 +5,6 @@
 { config, pkgs, lib, ... }:
 
 let
-  # Rex, the remote-access server, as a prebuilt flake from Superlogical.
-  # Pinned to an immutable per-release URL rather than the stable channel URL,
-  # which always serves the newest release. A classic (non-flake) config has no
-  # flake.lock, so the channel URL would let any rebuild upgrade Rex silently.
-  # To upgrade, bump the version here deliberately.
-  # Requires nix.settings.experimental-features, set below.
-  rex = builtins.getFlake "https://pkgs.superlogical.com/rex/nix/stable/1.0.1.tar.gz";
-
   # Herdr, a terminal multiplexer for coding agents. Not in nixpkgs, so this is
   # the official release binary, pinned by hash.
   # To upgrade, change the version and the hash (GitHub lists it per release file).
@@ -28,7 +20,6 @@ in
   imports =
     [ # Include the results of the hardware scan.
       ./hardware-configuration.nix
-      rex.nixosModules.default
     ];
 
   # Use the systemd-boot EFI boot loader.
@@ -89,7 +80,7 @@ in
   users.users."ravindu" = {
     isNormalUser = true;
     description = "Ravindu Sulakshana";
-    extraGroups = [ "networkmanager" "wheel" "docker" "rex" ];
+    extraGroups = [ "networkmanager" "wheel" "docker" ];
     packages = with pkgs; [
     #  thunderbird
     ];
@@ -105,21 +96,14 @@ in
     openFirewall = true;
   };
 
-  # Flakes are required for the builtins.getFlake call at the top of this file.
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
-  # Rex - shared server mode. Runs one server as the 'rex' account on
-  # /run/rex/server.sock (a unix socket, so no firewall port is opened).
-  # Members of the 'rex' group may connect.
-  services.rex.enable = true;
-
   # System-wide Tailscale daemon (tailscaled) and the `tailscale` CLI.
-  # Separate from Rex's embedded tsnet node, which already uses hostname "nixos".
   services.tailscale.enable = true;
 
-  # This laptop acts as a Rex server that the MacBook reaches over the
-  # tailnet, so it must stay awake with the lid shut. Idle suspend is turned
-  # off separately, in GNOME's own power settings (a per-user dconf key).
+  # Agents on this laptop are reached from a phone over the tailnet, so it must
+  # stay awake with the lid shut. Idle suspend is turned off separately, in
+  # GNOME's own power settings (a per-user dconf key).
   services.logind.settings.Login = {
     HandleLidSwitch = "ignore";
     HandleLidSwitchExternalPower = "ignore";
@@ -160,7 +144,19 @@ nixpkgs.config.permittedInsecurePackages = [
      fzf
      ghostty
      google-cloud-sdk
+     vicinae
+     gnomeExtensions.vicinae
    ];
+
+  # Vicinae - Raycast-style launcher. The package ships the user service, this
+  # starts it at login. The default NixOS service PATH is turned off so that it
+  # keeps the session's PATH and can launch installed programs.
+  # The Alt+Space hotkey and enabling the GNOME extension are per-user dconf keys.
+  systemd.packages = [ pkgs.vicinae ];
+  systemd.user.services.vicinae = {
+    wantedBy = [ "graphical-session.target" ];
+    enableDefaultPath = false;
+  };
 
   # Ghostty's font-family is JetBrainsMono Nerd Font
   fonts.packages = [ pkgs.nerd-fonts.jetbrains-mono ];
@@ -178,6 +174,17 @@ nixpkgs.config.permittedInsecurePackages = [
   
   # Enable Nix Dynamic Loader (for Claude Code and VS Code extensions)
   programs.nix-ld.enable = true;
+  # For the Herdr desktop app. Its own installer put it in ~/.local and it
+  # updates itself there; these are the libraries it expects from the system.
+  programs.nix-ld.libraries = with pkgs; [
+    libglvnd
+    libxcb
+    libxkbcommon
+    vulkan-loader
+    wayland
+  ];
+  # herdr-app, herdr-core and hc live in ~/.local/bin
+  environment.localBinInPath = true;
 
   # Some programs need SUID wrappers, can be configured further or are
   # started in user sessions.
