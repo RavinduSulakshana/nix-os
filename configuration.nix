@@ -4,10 +4,21 @@
 
 { config, pkgs, ... }:
 
+let
+  # Rex, the remote-access server, as a prebuilt flake from Superlogical.
+  # Pinned to an immutable per-release URL rather than the stable channel URL,
+  # which always serves the newest release. A classic (non-flake) config has no
+  # flake.lock, so the channel URL would let any rebuild upgrade Rex silently.
+  # To upgrade, bump the version here deliberately.
+  # Requires nix.settings.experimental-features, set below.
+  rex = builtins.getFlake "https://pkgs.superlogical.com/rex/nix/stable/1.0.1.tar.gz";
+in
+
 {
   imports =
     [ # Include the results of the hardware scan.
       ./hardware-configuration.nix
+      rex.nixosModules.default
     ];
 
   # Use the systemd-boot EFI boot loader.
@@ -68,7 +79,7 @@
   users.users."ravindu" = {
     isNormalUser = true;
     description = "Ravindu Sulakshana";
-    extraGroups = [ "networkmanager" "wheel" ];
+    extraGroups = [ "networkmanager" "wheel" "docker" "rex" ];
     packages = with pkgs; [
     #  thunderbird
     ];
@@ -76,6 +87,21 @@
 
   # Install firefox.
   programs.firefox.enable = true;
+
+  # LocalSend - cross-platform AirDrop alternative.
+  # openFirewall (default true) opens TCP+UDP 53317 for discovery and transfers.
+  programs.localsend = {
+    enable = true;
+    openFirewall = true;
+  };
+
+  # Flakes are required for the builtins.getFlake call at the top of this file.
+  nix.settings.experimental-features = [ "nix-command" "flakes" ];
+
+  # Rex - shared server mode. Runs one server as the 'rex' account on
+  # /run/rex/server.sock (a unix socket, so no firewall port is opened).
+  # Members of the 'rex' group may connect.
+  services.rex.enable = true;
 
   # Allow unfree packages
   nixpkgs.config.allowUnfree = true;
@@ -105,6 +131,7 @@ nixpkgs.config.permittedInsecurePackages = [
      ripgrep
      fzf
      ghostty
+     google-cloud-sdk
    ];
 
   environment.shellAliases = {
@@ -114,6 +141,9 @@ nixpkgs.config.permittedInsecurePackages = [
   # Enable Bluetooth
   hardware.bluetooth.enable = true;
   hardware.bluetooth.powerOnBoot = true;
+
+  # Enable Docker
+  virtualisation.docker.enable = true;
   
   # Enable Nix Dynamic Loader (for Claude Code and VS Code extensions)
   programs.nix-ld.enable = true;
