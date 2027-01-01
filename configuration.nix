@@ -2,7 +2,7 @@
 # your system. Help is available in the configuration.nix(5) man page, on
 # https://search.nixos.org/options and in the NixOS manual (`nixos-help`).
 
-{ config, pkgs, ... }:
+{ config, pkgs, lib, ... }:
 
 let
   # Rex, the remote-access server, as a prebuilt flake from Superlogical.
@@ -103,6 +103,19 @@ in
   # Members of the 'rex' group may connect.
   services.rex.enable = true;
 
+  # System-wide Tailscale daemon (tailscaled) and the `tailscale` CLI.
+  # Separate from Rex's embedded tsnet node, which already uses hostname "nixos".
+  services.tailscale.enable = true;
+
+  # This laptop acts as a Rex server that the MacBook reaches over the
+  # tailnet, so it must stay awake with the lid shut. Idle suspend is turned
+  # off separately, in GNOME's own power settings (a per-user dconf key).
+  services.logind.settings.Login = {
+    HandleLidSwitch = "ignore";
+    HandleLidSwitchExternalPower = "ignore";
+    HandleLidSwitchDocked = "ignore";
+  };
+
   # Allow unfree packages
   nixpkgs.config.allowUnfree = true;
 
@@ -119,7 +132,10 @@ nixpkgs.config.permittedInsecurePackages = [
      firefox
      vscode
      htop
-     claude-code
+     # nixpkgs stable lags behind; pin to the official release manifest.
+     # To upgrade: replace claude-code-manifest.json with
+     # https://downloads.claude.ai/claude-code-releases/<version>/manifest.json
+     (claude-code.override { manifest = lib.importJSON ./claude-code-manifest.json; })
      gemini-cli
      ranger
      slack
@@ -133,6 +149,9 @@ nixpkgs.config.permittedInsecurePackages = [
      ghostty
      google-cloud-sdk
    ];
+
+  # Ghostty's font-family is JetBrainsMono Nerd Font
+  fonts.packages = [ pkgs.nerd-fonts.jetbrains-mono ];
 
   environment.shellAliases = {
     rebuild = "sudo nixos-rebuild switch";
@@ -159,7 +178,15 @@ nixpkgs.config.permittedInsecurePackages = [
   # List services that you want to enable:
 
   # Enable the OpenSSH daemon.
-  # services.openssh.enable = true;
+  services.openssh = {
+    enable = true;
+    openFirewall = true;
+    settings = {
+      PasswordAuthentication = false;
+      KbdInteractiveAuthentication = false;
+      PermitRootLogin = "no";
+    };
+  };
 
   # Open ports in the firewall.
   # networking.firewall.allowedTCPPorts = [ ... ];
