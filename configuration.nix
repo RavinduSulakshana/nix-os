@@ -12,6 +12,16 @@ let
   # To upgrade, bump the version here deliberately.
   # Requires nix.settings.experimental-features, set below.
   rex = builtins.getFlake "https://pkgs.superlogical.com/rex/nix/stable/1.0.1.tar.gz";
+
+  # Herdr, a terminal multiplexer for coding agents. Not in nixpkgs, so this is
+  # the official release binary, pinned by hash.
+  # To upgrade, change the version and the hash (GitHub lists it per release file).
+  herdr = pkgs.runCommand "herdr-0.9.5" { } ''
+    install -Dm755 ${pkgs.fetchurl {
+      url = "https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-linux-x86_64";
+      sha256 = "14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d";
+    }} $out/bin/herdr
+  '';
 in
 
 {
@@ -129,6 +139,8 @@ nixpkgs.config.permittedInsecurePackages = [
      vim # Do not forget to add an editor to edit configuration.nix! The Nano editor is also installed by default.
      wget
      git
+     gh
+     herdr
      firefox
      vscode
      htop
